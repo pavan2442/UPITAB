@@ -1,5 +1,6 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Alert,
   Linking,
@@ -9,7 +10,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  View,
+  View
 } from "react-native";
 
 export default function App() {
@@ -29,8 +30,61 @@ export default function App() {
   const [selectedPeople, setSelectedPeople] = useState([]);
   const [showSummary, setShowSummary] = useState(false);
 
-  // --- Total (solo mode) ---
+  // --- History state ---
+  const [history, setHistory] = useState([]);
+  const [showHistory, setShowHistory] = useState(false);
+
+  // --- Total ---
   const total = entries.reduce((sum, e) => sum + e.amount, 0);
+
+  // ─────────────────────────────────────────
+  // LOAD HISTORY ON APP START
+  // ─────────────────────────────────────────
+
+  useEffect(() => {
+    loadHistory();
+  }, []);
+
+  const loadHistory = async () => {
+    try {
+      const stored = await AsyncStorage.getItem("tab_history");
+      if (stored) setHistory(JSON.parse(stored));
+    } catch (e) {
+      console.log("Error loading history", e);
+    }
+  };
+
+  const saveToHistory = async (tabData) => {
+    try {
+      const newEntry = {
+        id: Date.now().toString(),
+        date: new Date().toLocaleString("en-IN"),
+        merchant: tabData.merchant,
+        entries: tabData.entries,
+        total: tabData.total,
+        splitMode: tabData.splitMode,
+        people: tabData.people,
+      };
+      const updated = [newEntry, ...history];
+      setHistory(updated);
+      await AsyncStorage.setItem("tab_history", JSON.stringify(updated));
+    } catch (e) {
+      console.log("Error saving history", e);
+    }
+  };
+
+  const clearHistory = async () => {
+    Alert.alert("Clear history?", "This will delete all past tabs.", [
+      { text: "Cancel" },
+      {
+        text: "Clear",
+        onPress: async () => {
+          setHistory([]);
+          await AsyncStorage.removeItem("tab_history");
+        },
+      },
+    ]);
+  };
 
   // ─────────────────────────────────────────
   // PEOPLE MANAGEMENT
@@ -75,19 +129,16 @@ export default function App() {
       Alert.alert("Invalid amount", "Please enter a valid amount");
       return;
     }
-
     if (splitMode && selectedPeople.length === 0) {
       Alert.alert("No one selected", "Please select who this item is for");
       return;
     }
-
     const newEntry = {
       id: Date.now().toString(),
       label: label.trim() || "Item",
       amount: amount,
       assignedTo: splitMode ? [...selectedPeople] : [],
     };
-
     setEntries([...entries, newEntry]);
     setCurrentAmount("");
     setLabel("");
@@ -122,21 +173,17 @@ export default function App() {
   const calculateSplit = () => {
     const breakdown = {};
     people.forEach((p) => (breakdown[p] = 0));
-
     entries.forEach((entry) => {
       if (entry.assignedTo.length === 0) {
-        // unassigned — split equally among everyone
         const share = entry.amount / people.length;
         people.forEach((p) => (breakdown[p] += share));
       } else {
-        // assigned — split equally among selected people
         const share = entry.amount / entry.assignedTo.length;
         entry.assignedTo.forEach((p) => {
           if (breakdown[p] !== undefined) breakdown[p] += share;
         });
       }
     });
-
     return breakdown;
   };
 
@@ -159,7 +206,6 @@ export default function App() {
   const handleQRScan = ({ data }) => {
     if (!data || scanned) return;
     setScanned(true);
-
     if (data.startsWith("upi://")) {
       const params = new URLSearchParams(data.split("?")[1]);
       const pa = params.get("pa");
@@ -182,7 +228,7 @@ export default function App() {
   // PAY
   // ─────────────────────────────────────────
 
-  const payNow = (amount) => {
+  const payNow = async (amount) => {
     if (!merchant) {
       Alert.alert(
         "No merchant scanned",
@@ -190,6 +236,7 @@ export default function App() {
       );
       return;
     }
+    await saveToHistory({ merchant, entries, total, splitMode, people });
     const upiUrl = `upi://pay?pa=${merchant.pa}&pn=${merchant.pn}&am=${amount.toFixed(2)}&cu=INR`;
     Linking.openURL(upiUrl).catch(() => {
       Alert.alert("No UPI app found", "Please install PhonePe, GPay or Paytm");
@@ -221,6 +268,58 @@ export default function App() {
   }
 
   // ─────────────────────────────────────────
+  // HISTORY SCREEN
+  // ─────────────────────────────────────────
+
+  if (showHistory) {
+    return (
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={{ paddingBottom: 40 }}
+      >
+        <View style={styles.historyHeader}>
+          <Text style={styles.sectionTitle}>Past Tabs</Text>
+          <TouchableOpacity onPress={clearHistory}>
+            <Text style={styles.clearHistoryBtn}>Clear All</Text>
+          </TouchableOpacity>
+        </View>
+
+        {history.length === 0 && (
+          <Text style={styles.emptyText}>No past tabs yet.</Text>
+        )}
+
+        {history.map((tab) => (
+          <View key={tab.id} style={styles.historyCard}>
+            <View style={styles.historyCardHeader}>
+              <Text style={styles.historyMerchant}>
+                {tab.merchant ? tab.merchant.pn : "No merchant"}
+              </Text>
+              <Text style={styles.historyTotal}>₹{tab.total.toFixed(2)}</Text>
+            </View>
+            <Text style={styles.historyDate}>{tab.date}</Text>
+
+            {tab.entries.map((e) => (
+              <View key={e.id} style={styles.historyItem}>
+                <Text style={styles.historyItemLabel}>{e.label}</Text>
+                <Text style={styles.historyItemAmount}>
+                  ₹{e.amount.toFixed(2)}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ))}
+
+        <TouchableOpacity
+          style={styles.clearButton}
+          onPress={() => setShowHistory(false)}
+        >
+          <Text style={styles.clearButtonText}>← Back to Tab</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    );
+  }
+
+  // ─────────────────────────────────────────
   // SPLIT SUMMARY SCREEN
   // ─────────────────────────────────────────
 
@@ -241,7 +340,6 @@ export default function App() {
                 ₹{breakdown[person].toFixed(2)}
               </Text>
             </View>
-
             {entries
               .filter(
                 (e) =>
@@ -264,7 +362,6 @@ export default function App() {
                   </View>
                 );
               })}
-
             <TouchableOpacity
               style={styles.payPersonButton}
               onPress={() => payNow(breakdown[person])}
@@ -300,6 +397,17 @@ export default function App() {
       style={styles.container}
       contentContainerStyle={{ paddingBottom: 40 }}
     >
+      {/* Header row with history button */}
+      <View style={styles.headerRow}>
+        <Text style={styles.heading}>Today's Tab</Text>
+        <TouchableOpacity
+          style={styles.historyButton}
+          onPress={() => setShowHistory(true)}
+        >
+          <Text style={styles.historyButtonText}>History</Text>
+        </TouchableOpacity>
+      </View>
+
       {/* Merchant QR */}
       <TouchableOpacity
         style={merchant ? styles.scanButtonSuccess : styles.scanButton}
@@ -330,11 +438,10 @@ export default function App() {
         />
       </View>
 
-      {/* People Section — only in split mode */}
+      {/* People Section */}
       {splitMode && (
         <View style={styles.peopleSection}>
           <Text style={styles.sectionTitle}>People</Text>
-
           <View style={styles.inputRow}>
             <TextInput
               style={[styles.labelInput, { flex: 1 }]}
@@ -347,7 +454,6 @@ export default function App() {
               <Text style={styles.addButtonText}>+</Text>
             </TouchableOpacity>
           </View>
-
           <View style={styles.peopleRow}>
             {people.map((person) => (
               <View key={person} style={styles.personChip}>
@@ -363,7 +469,6 @@ export default function App() {
 
       {/* Item Input */}
       <Text style={styles.sectionTitle}>Items</Text>
-
       <View style={styles.inputRow}>
         <TextInput
           style={styles.labelInput}
@@ -385,7 +490,7 @@ export default function App() {
         </TouchableOpacity>
       </View>
 
-      {/* Person selector — only in split mode */}
+      {/* Person selector */}
       {splitMode && people.length > 0 && (
         <View style={styles.assignSection}>
           <Text style={styles.assignLabel}>Assign to:</Text>
@@ -468,7 +573,7 @@ export default function App() {
         <Text style={styles.totalAmount}>₹{total.toFixed(2)}</Text>
       </View>
 
-      {/* Pay / Split Summary buttons */}
+      {/* Pay / Split buttons */}
       {splitMode && people.length > 0 ? (
         <TouchableOpacity
           style={styles.payButton}
@@ -510,6 +615,78 @@ const styles = StyleSheet.create({
     backgroundColor: "#0f0f0f",
     paddingTop: 20,
     paddingHorizontal: 20,
+  },
+  headerRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  heading: {
+    fontSize: 24,
+    fontWeight: "bold",
+    color: "#ffffff",
+  },
+  historyButton: {
+    backgroundColor: "#1e1e1e",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: "#333",
+  },
+  historyButtonText: {
+    color: "#888",
+    fontSize: 14,
+  },
+  historyHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  clearHistoryBtn: {
+    color: "#ff4444",
+    fontSize: 14,
+  },
+  historyCard: {
+    backgroundColor: "#1e1e1e",
+    borderRadius: 14,
+    padding: 16,
+    marginBottom: 12,
+  },
+  historyCardHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  historyMerchant: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "bold",
+  },
+  historyTotal: {
+    color: "#00c853",
+    fontSize: 16,
+    fontWeight: "bold",
+  },
+  historyDate: {
+    color: "#555",
+    fontSize: 12,
+    marginBottom: 10,
+  },
+  historyItem: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  historyItemLabel: {
+    color: "#888",
+    fontSize: 14,
+  },
+  historyItemAmount: {
+    color: "#aaa",
+    fontSize: 14,
   },
   scanButton: {
     backgroundColor: "#1a1a2e",
