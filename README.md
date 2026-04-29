@@ -1,50 +1,45 @@
-# Welcome to your Expo app 👋
+# UPI Tab
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A React Native app for tracking running bills at small Indian vendors who accept UPI payments.
 
-## Get started
+## The Problem
 
-1. Install dependencies
+At small dhabas, juice stalls, and street vendors, you order in multiple rounds across a single visit. By the time you're at the QR code to pay, you've lost track of the total. The vendor has no billing system. You're doing mental math while people wait behind you.
 
-   ```bash
-   npm install
-   ```
+## The Solution
 
-2. Start the app
+UPI Tab lets you:
 
-   ```bash
-   npx expo start
-   ```
+- Add items and amounts as you order throughout your visit
+- See a live running total at all times
+- Scan the merchant's UPI QR code when ready to pay
+- Hit Pay — the correct total is pre-filled in PhonePe, GPay, or Paytm automatically
 
-In the output, you'll find options to open the app in a
+## Split Mode
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+For group outings, enable Split Mode to:
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+- Add everyone's names at the table
+- Assign each item to specific people or mark it as shared
+- Shared items are divided equally automatically
+- Each person gets their own breakdown and Pay button with their exact share
 
-## Get a fresh project
+## Tech Stack
 
-When you're ready, run:
+- React Native (Expo)
+- expo-camera for QR scanning
+- UPI deep-link protocol for payment redirection
+- No backend required — fully client-side
+
+## How to Run
 
 ```bash
-npm run reset-project
+npm install
+npx expo start
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Scan the QR code with Expo Go on your phone.
 
-## Learn more
+## Screenshots
 
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Coming soon.
